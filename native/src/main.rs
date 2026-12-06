@@ -1039,6 +1039,7 @@ impl eframe::App for App {
             self.setup_done = true;
             round_corners(frame);
         }
+        debug_keys(ctx);
         self.shortcuts(ctx);
         let dark = ctx.style().visuals.dark_mode;
         let (paper, bar) = palette(dark);
@@ -1063,6 +1064,7 @@ impl eframe::App for App {
             .show(ctx, |ui| self.editor(ui));
         self.correction_window(ctx);
         self.resize_edges(ctx);
+        linux_no_ime(ctx);
 
         // Fin de limpieza por inactividad, autoguardado de sesión y gc diario.
         let i = self.active;
@@ -1324,6 +1326,36 @@ fn round_corners(frame: &eframe::Frame) {
 
 #[cfg(not(windows))]
 fn round_corners(_frame: &eframe::Frame) {}
+
+/// Linux: ñ, tildes y demás caracteres no ASCII no se podían escribir.
+/// Con el editor enfocado egui pide IME; entonces winit (X11/XIM, ibus, fcitx) entrega esos
+/// caracteres como `Ime::Commit`, y egui-winit 0.29 descarta TODOS los eventos IME en Linux
+/// (https://github.com/emilk/egui/issues/5008). Sin IME, winit compone él mismo con xkb
+/// (teclas muertas y Compose incluidas) y manda el carácter como texto normal.
+/// `SCRATCHPAD_IME=1` deja el IME como antes (para comparar).
+fn linux_no_ime(ctx: &egui::Context) {
+    if cfg!(target_os = "linux") && std::env::var_os("SCRATCHPAD_IME").is_none() {
+        ctx.output_mut(|o| o.ime = None);
+    }
+}
+
+/// `SCRATCHPAD_DEBUG_KEYS=1`: imprime en la terminal lo que llega del teclado (texto, IME, teclas).
+fn debug_keys(ctx: &egui::Context) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("SCRATCHPAD_DEBUG_KEYS").is_some()) {
+        return;
+    }
+    ctx.input(|i| {
+        for e in &i.raw.events {
+            match e {
+                egui::Event::Text(t) => eprintln!("texto {t:?}"),
+                egui::Event::Ime(ime) => eprintln!("ime   {ime:?}"),
+                egui::Event::Key { key, pressed: true, modifiers, .. } => eprintln!("tecla {key:?} {modifiers:?}"),
+                _ => {}
+            }
+        }
+    });
+}
 
 /// Igual que la versión Tauri: acoplada a la derecha del área de trabajo.
 /// Devuelve (pos, tamaño) en puntos lógicos.
