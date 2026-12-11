@@ -1397,6 +1397,7 @@ fn main() -> eframe::Result {
 
     let mut vp = egui::ViewportBuilder::default()
         .with_title("Scratchpad")
+        .with_app_id("scratchpad")
         .with_decorations(false)
         .with_resizable(true)
         .with_min_inner_size([360.0, 300.0])
